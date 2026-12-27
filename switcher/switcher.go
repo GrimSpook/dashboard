@@ -169,7 +169,12 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
 
 	case data.UpdateStateMsg:
-		m.setSize(msg.Width, msg.Height)
+		switch msg.State {
+		case data.StateHome:
+			return m, tea.Quit
+		default:
+			m.setSize(msg.Width, msg.Height)
+		}
 
 	case tea.WindowSizeMsg:
 		m.setSize(msg.Width, msg.Height)
@@ -389,7 +394,9 @@ func (m *Model) GetSelected(id string) data.Workspace {
 		filter := data.Find(l, func(w data.Workspace) bool {
 			return w.Id == id
 		})
-		return filter[0]
+		if len(filter) > 0 {
+			return filter[0]
+		}
 	}
 	return data.Workspace{}
 }

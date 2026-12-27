@@ -30,11 +30,11 @@ func (w whitespace) render(width int) string {
 	// Cycle through runes and print them into the whitespace.
 	for i := 0; i < width; {
 		b.WriteRune(r[j])
+		i += charmansi.StringWidth(string(r[j]))
 		j++
 		if j >= len(r) {
 			j = 0
 		}
-		i += charmansi.StringWidth(string(r[j]))
 	}
 
 	// Fill any extra gaps white spaces. This might be necessary if any runes

@@ -85,19 +85,19 @@ func (m *Model) setSize(msgWidth, msgHeight int) {
 
 	if m.ready {
 
+		m.viewport.SetWidth(width)
+		m.viewport.SetHeight(height)
+
+		m.viewport.SetContent(m.render())
+
+	} else {
+
 		m.viewport = viewport.New(viewport.WithWidth(width), viewport.WithHeight(height))
 		m.viewport.YPosition = headerHeight
 
 		m.viewport.SetContent(m.render())
 
 		m.ready = true
-
-	} else {
-
-		m.viewport.SetWidth(width)
-		m.viewport.SetHeight(height)
-
-		m.viewport.SetContent(m.render())
 
 	}
 
@@ -479,10 +479,15 @@ func (m Model) render() string {
 
 func (m Model) footerView() string {
 
+	var url string
+	if len(m.list) > 0 {
+		url = m.list[m.cursor].Url
+	}
+
 	s := lipgloss.JoinVertical(
 		lipgloss.Left,
 		mutedStyle.Render(strings.Repeat(sw.BorderSideThin.Horizontal, max(0, m.viewport.Width()))),
-		mutedStyle.Render(m.list[m.cursor].Url),
+		mutedStyle.Render(url),
 	)
 
 	return s

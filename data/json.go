@@ -47,6 +47,9 @@ func LoadCompanies() ([]Company, error) {
 
 	data, err := os.ReadFile(file)
 	if err != nil {
+		if os.IsNotExist(err) {
+			return []Company{}, nil
+		}
 		return nil, err
 	}
 

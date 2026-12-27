@@ -38,7 +38,9 @@ func fdSearch(dir string) ([]Workspace, error) {
 	}
 
 	dirs = strings.Split(string(out), "\n")
-	dirs = dirs[:len(dirs)-1]
+	if len(dirs) > 0 {
+		dirs = dirs[:len(dirs)-1]
+	}
 
 	var wsl []Workspace
 
