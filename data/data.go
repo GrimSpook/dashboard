@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -18,11 +19,12 @@ type Section struct {
 }
 
 type Workspace struct {
-	Title  string
-	Path   string
-	Branch string
-	Id     string
-	Status string
+	Title   string
+	Path    string
+	Branch  string
+	Id      string
+	Added   int
+	Removed int
 }
 
 type weztermCliJson struct {
@@ -53,18 +55,50 @@ type WorkspaceSnapshot struct {
 
 func DiscoverWorkspaces() (WorkspaceSnapshot, error) {
 	snapshot, err := discoverWorkspaces(getOpenWorkspaces, getConfigDirs, discoverProjectDirs)
-	branches := make(map[string]string)
+	type gitInfo struct {
+		branch         string
+		added, removed int
+	}
+	cache := make(map[string]gitInfo)
 	for _, section := range snapshot.Sections {
 		for i, workspace := range section.List {
-			branch, ok := branches[workspace.Path]
+			info, ok := cache[workspace.Path]
 			if !ok {
-				branch = currentBranch(workspace.Path)
-				branches[workspace.Path] = branch
+				info.branch = currentBranch(workspace.Path)
+				if _, err := os.Stat(filepath.Join(workspace.Path, ".git")); workspace.Path != "" && err == nil {
+					info.added, info.removed = gitLineChanges(workspace.Path)
+				}
+				cache[workspace.Path] = info
 			}
-			section.List[i].Branch = branch
+			section.List[i].Branch = info.branch
+			section.List[i].Added = info.added
+			section.List[i].Removed = info.removed
 		}
 	}
 	return snapshot, err
+}
+
+func gitLineChanges(path string) (added, removed int) {
+	out, err := exec.Command("git", "-C", path, "diff", "--numstat", "HEAD", "--").Output()
+	if err != nil {
+		out, err = exec.Command("git", "-C", path, "diff", "--numstat", "--cached", "--").Output()
+		if err != nil {
+			return 0, 0
+		}
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		fields := strings.SplitN(line, "\t", 3)
+		if len(fields) != 3 {
+			continue
+		}
+		a, errA := strconv.Atoi(fields[0])
+		r, errR := strconv.Atoi(fields[1])
+		if errA == nil && errR == nil {
+			added += a
+			removed += r
+		}
+	}
+	return added, removed
 }
 
 func discoverWorkspaces(open, configs func() ([]Workspace, error), search func(string) ([]Workspace, error)) (WorkspaceSnapshot, error) {

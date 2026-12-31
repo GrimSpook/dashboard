@@ -149,7 +149,7 @@ func Border(opts ...BorderOption) *BorderRenderer {
 		TitleColor:           lipgloss.Color("255"),
 		TitleBackgroundColor: lipgloss.Color("240"),
 		SideChar:             BorderSideThin,
-		CornorChar:           BorderCornorRound,
+		CornorChar:           BorderCornorThin,
 		TitleSide:            "Center",
 		TitleBold:            true,
 		Width:                80,

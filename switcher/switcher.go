@@ -11,6 +11,7 @@ import (
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 type previewData struct {
@@ -267,7 +268,15 @@ func (m *Model) listView() string {
 	var s strings.Builder
 
 	selected, ok := m.workspaces.Selected()
-	for _, section := range m.workspaces.Visible() {
+	sections := m.workspaces.Visible()
+	branchWidth := 0
+	for _, section := range sections {
+		for _, workspace := range section.List {
+			branchWidth = max(branchWidth, lipgloss.Width(workspace.Branch))
+		}
+	}
+	branchWidth = min(branchWidth, m.viewport.Width()/2)
+	for _, section := range sections {
 
 		icon := section.Icon + " "
 
@@ -278,7 +287,7 @@ func (m *Model) listView() string {
 
 		for j, workspace := range section.List {
 
-			itemStr := m.itemView(workspace, ok && selected.Id == workspace.Id)
+			itemStr := m.itemView(workspace, ok && selected.Id == workspace.Id, branchWidth)
 
 			// l := "├─ "
 			l := ""
@@ -313,25 +322,38 @@ func (m Model) sectionHeader(title string) string {
 	return text + ""
 }
 
-func (m Model) itemView(workspace data.Workspace, selected bool) string {
+func (m Model) itemView(workspace data.Workspace, selected bool, branchWidth int) string {
 
-	str := workspace.Title
-
-	cursor := "  "
-
-	title := workspace.Title
-	if workspace.Branch != "" {
-		title += " (" + workspace.Branch + ")"
-	}
-
+	cursor := mutedStyle.Render("┃ ")
 	if selected {
-		cursor = m.styles.listItem.Foreground(m.styles.selectedColor).Render(" ")
-		str = m.styles.listItem.Width(m.width).
-			// Background(m.styles.selectedColor).
-			Render(cursor + title)
-	} else {
-		str = m.styles.listItem.Width(m.width).Render(cursor + title)
+		cursor = m.styles.listItem.Foreground(m.styles.selectedColor).Render("┃ ")
 	}
 
-	return str + "\n"
+	width := m.viewport.Width()
+	style := m.styles.listItem.Width(width).PaddingRight(1)
+	left := cursor + workspace.Title
+	var details []string
+	if workspace.Added > 0 {
+		details = append(details, lipgloss.NewStyle().Foreground(lipgloss.Color("#8AA58A")).Render(fmt.Sprintf("+%d", workspace.Added)))
+	}
+	if workspace.Removed > 0 {
+		details = append(details, lipgloss.NewStyle().Foreground(lipgloss.Color("#FF605A")).Render(fmt.Sprintf("-%d", workspace.Removed)))
+	}
+	right := strings.Join(details, " ")
+	if branchWidth > 0 && (right != "" || workspace.Branch != "") {
+		separator := "   "
+		if right != "" && workspace.Branch != "" {
+			separator = mutedStyle.Render(" │ ")
+		}
+		branch := ansi.Truncate(workspace.Branch, branchWidth, "…")
+		right += separator + lipgloss.NewStyle().Width(branchWidth).Align(lipgloss.Right).Foreground(lipgloss.Color("#8AA58A")).Render(branch)
+	}
+	if right != "" {
+		available := width - style.GetHorizontalFrameSize() - lipgloss.Width(right)
+		left = ansi.Truncate(left, max(0, available-1), "…")
+		gap := max(1, available-lipgloss.Width(left))
+		left += strings.Repeat(" ", gap) + right
+	}
+
+	return style.Render(left) + "\n"
 }
