@@ -6,90 +6,69 @@ import (
 	"github.com/sahilm/fuzzy"
 )
 
-func (m *Model) scrollToSelected() {
-	lineNumber := 0
-	found := false
+type workspaceList struct {
+	sections []data.Section
+	visible  []data.Section
+	items    []data.Workspace
+	cursor   int
+}
 
-	for _, section := range m.filtered {
-		lineNumber++ // Section header line
-
-		for _, ws := range section.List {
-			if ws.Id == m.SelectedId {
-				found = true
-				break
-			}
-			lineNumber++
-		}
-
-		if found {
-			break
+func (l *workspaceList) Filter(query string) {
+	var visible []data.Section
+	var items []data.Workspace
+	for _, section := range l.sections {
+		section.List = filterWorkspaces(query, section.List)
+		if len(section.List) > 0 {
+			visible = append(visible, section)
+			items = append(items, section.List...)
 		}
 	}
+	l.visible, l.items, l.cursor = visible, items, 0
+}
 
-	if !found {
+func (l *workspaceList) Move(delta int) {
+	if len(l.items) > 0 {
+		l.cursor = max(0, min(l.cursor+delta, len(l.items)-1))
+	}
+}
+
+func (l workspaceList) Visible() []data.Section {
+	return l.visible
+}
+
+func (l workspaceList) Selected() (data.Workspace, bool) {
+	if l.cursor >= len(l.items) {
+		return data.Workspace{}, false
+	}
+	return l.items[l.cursor], true
+}
+
+func (m *Model) scrollToSelected() {
+	selected, ok := m.workspaces.Selected()
+	if !ok {
 		return
 	}
 
-	viewportHeight := m.viewport.Height()
-	currentOffset := m.viewport.YOffset()
-
-	itemTop := lineNumber - 1
-	itemBottom := lineNumber + 4
-
-	if itemTop < currentOffset {
-		m.viewport.SetYOffset(itemTop)
-	}
-
-	if itemBottom > currentOffset+viewportHeight {
-		m.viewport.SetYOffset(itemBottom - viewportHeight)
-	}
-}
-
-func (m Model) moveUp() string {
-	for i, section := range m.filtered {
-		for j, ws := range section.List {
-			if ws.Id != m.SelectedId {
-				continue
-			}
-			if j > 0 {
-				return section.List[j-1].Id
-			}
-			for si := i - 1; si >= 0; si-- {
-				prev := m.filtered[si]
-				if len(prev.List) == 0 {
-					continue
+	lineNumber := 0
+	for _, section := range m.workspaces.Visible() {
+		lineNumber++
+		for _, ws := range section.List {
+			if ws.Id == selected.Id {
+				height := m.viewport.Height()
+				offset := m.viewport.YOffset()
+				if lineNumber-1 < offset {
+					m.viewport.SetYOffset(lineNumber - 1)
+				} else if lineNumber+4 > offset+height {
+					m.viewport.SetYOffset(lineNumber + 4 - height)
 				}
-				return prev.List[len(prev.List)-1].Id
+				return
 			}
+			lineNumber++
 		}
 	}
-
-	return ""
 }
 
-func (m Model) moveDown() string {
-	for i, section := range m.filtered {
-		for j, ws := range section.List {
-			if ws.Id != m.SelectedId {
-				continue
-			}
-			if j < len(section.List)-1 {
-				return section.List[j+1].Id
-			}
-			for si := i + 1; si < len(m.filtered); si++ {
-				next := m.filtered[si]
-				if len(next.List) == 0 {
-					continue
-				}
-				return next.List[0].Id
-			}
-		}
-	}
-
-	return ""
-}
-
-func (m Model) Filter(query string, workspaces []data.Workspace) []data.Workspace {
+func filterWorkspaces(query string, workspaces []data.Workspace) []data.Workspace {
 	if query == "" {
 		return workspaces
 	}
@@ -100,16 +79,9 @@ func (m Model) Filter(query string, workspaces []data.Workspace) []data.Workspac
 	}
 
 	matches := fuzzy.Find(query, titles)
-
-	wsMap := make(map[string]data.Workspace)
-	for _, w := range workspaces {
-		wsMap[w.Title] = w
-	}
-
 	filtered := make([]data.Workspace, 0, len(matches))
 	for _, match := range matches {
-		filtered = append(filtered, wsMap[match.Str])
+		filtered = append(filtered, workspaces[match.Index])
 	}
-
 	return filtered
 }

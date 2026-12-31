@@ -22,12 +22,9 @@ type previewData struct {
 
 type Model struct {
 	input           textinput.Model
-	list            []data.Section
-	filtered        []data.Section
+	workspaces      workspaceList
 	openWorkspaces  []data.Workspace
 	previewData     []previewData
-	SelectedId      string
-	SelectedData    data.Workspace
 	width           int
 	height          int
 	styles          *Styles
@@ -88,14 +85,13 @@ func New(sections []data.Section, openWorkspaces []data.Workspace, width int, he
 	m := Model{
 		openWorkspaces: openWorkspaces,
 		input:          i,
-		list:           sections,
-		filtered:       sections,
+		workspaces:     workspaceList{sections: sections},
 		width:          width,
 		height:         height,
 		styles:         DefaultStyles(width+1, height),
 	}
 
-	m.setSelected(sections[0].List[0].Id)
+	m.workspaces.Filter("")
 
 	return m
 }
@@ -168,14 +164,6 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 
 	switch msg := msg.(type) {
 
-	case data.UpdateStateMsg:
-		switch msg.State {
-		case data.StateHome:
-			return m, tea.Quit
-		default:
-			m.setSize(msg.Width, msg.Height)
-		}
-
 	case tea.WindowSizeMsg:
 		m.setSize(msg.Width, msg.Height)
 
@@ -183,26 +171,16 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		switch msg.String() {
 
 		case "up":
-			newId := m.moveUp()
-			if newId != "" {
-				m.setSelected(newId)
-			}
+			m.workspaces.Move(-1)
+			m.refreshList()
 
 		case "down":
-			newId := m.moveDown()
-			if newId != "" {
-				m.setSelected(newId)
-
-			}
+			m.workspaces.Move(1)
+			m.refreshList()
 
 		case "enter":
-			l := data.MergeSectionWorkspaces(m.filtered)
-			if len(l) != 0 {
-				filter := data.Find(l, func(w data.Workspace) bool {
-					return w.Id == m.SelectedId
-				})
-				selected := filter[0].Path
-				enc := setUserVar(selected)
+			if selected, ok := m.workspaces.Selected(); ok {
+				enc := setUserVar(selected.Path)
 				fmt.Print(enc)
 				time.Sleep(500 * time.Millisecond)
 				return m, tea.Quit
@@ -215,22 +193,8 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			var cmd tea.Cmd
 			m.input, cmd = m.input.Update(msg)
 
-			value := m.input.Value()
-			newSections := []data.Section{}
-			for _, section := range m.list {
-				section.List = m.Filter(value, section.List)
-				if len(section.List) > 0 {
-					newSections = append(newSections, section)
-				}
-			}
-			m.filtered = newSections
-
-			if len(m.filtered) > 0 && len(m.filtered[0].List) > 0 {
-				id := m.filtered[0].List[0].Id
-				m.setSelected(id)
-			}
-
-			m.viewport.SetContent(m.listView())
+			m.workspaces.Filter(m.input.Value())
+			m.refreshList()
 
 			return m, cmd
 		}
@@ -250,30 +214,9 @@ func setUserVar(value string) string {
 	return escape
 }
 
-func (m *Model) setSelected(newId string) {
-	m.SelectedId = newId
-	m.scrollToSelected()
-
-	item := m.GetSelected(newId)
-
-	m.SelectedData = item
-
-	// f := data.Find(m.previewData, func(p previewData) bool {
-	// 	return p.id == newId
-	// })
-
-	// if len(f) == 0 {
-	//
-	// 	branch := data.GetCmdOut(item.Path, "git", "branch", "--show-current")
-	// 	diff := data.Diff(item.Path)
-	// 	data := listDirs(item.Path)
-	//
-	// 	newData := previewData{id: newId, data: data, branch: branch, diff: diff}
-	// 	m.previewData = append(m.previewData, newData)
-	// }
-
+func (m *Model) refreshList() {
 	m.viewport.SetContent(m.listView())
-	// m.previewViewport.SetContent(m.previewContent())
+	m.scrollToSelected()
 }
 
 func (m Model) View() string {
@@ -323,17 +266,19 @@ func (m Model) headerView() string {
 func (m *Model) listView() string {
 	var s strings.Builder
 
-	for _, section := range m.filtered {
+	selected, ok := m.workspaces.Selected()
+	for _, section := range m.workspaces.Visible() {
 
 		icon := section.Icon + " "
 
 		sh := m.sectionHeader(icon + section.Title)
 
-		s.WriteString(sh + "\n")
+		s.WriteString(sh)
+		s.WriteString("\n")
 
 		for j, workspace := range section.List {
 
-			itemStr := m.ItemView(workspace)
+			itemStr := m.itemView(workspace, ok && selected.Id == workspace.Id)
 
 			// l := "├─ "
 			l := ""
@@ -345,7 +290,9 @@ func (m *Model) listView() string {
 				newline = "\n"
 			}
 
-			s.WriteString(mutedStyle.Render(l) + itemStr + newline)
+			s.WriteString(mutedStyle.Render(l))
+			s.WriteString(itemStr)
+			s.WriteString(newline)
 
 		}
 	}
@@ -366,17 +313,18 @@ func (m Model) sectionHeader(title string) string {
 	return text + ""
 }
 
-func (m Model) ItemView(workspace data.Workspace) string {
+func (m Model) itemView(workspace data.Workspace, selected bool) string {
 
 	str := workspace.Title
 
 	cursor := "  "
 
-	title := lipgloss.JoinHorizontal(lipgloss.Left,
-		workspace.Title,
-	)
+	title := workspace.Title
+	if workspace.Branch != "" {
+		title += " (" + workspace.Branch + ")"
+	}
 
-	if m.SelectedId == workspace.Id {
+	if selected {
 		cursor = m.styles.listItem.Foreground(m.styles.selectedColor).Render(" ")
 		str = m.styles.listItem.Width(m.width).
 			// Background(m.styles.selectedColor).
@@ -386,17 +334,4 @@ func (m Model) ItemView(workspace data.Workspace) string {
 	}
 
 	return str + "\n"
-}
-
-func (m *Model) GetSelected(id string) data.Workspace {
-	l := data.MergeSectionWorkspaces(m.filtered)
-	if len(l) != 0 {
-		filter := data.Find(l, func(w data.Workspace) bool {
-			return w.Id == id
-		})
-		if len(filter) > 0 {
-			return filter[0]
-		}
-	}
-	return data.Workspace{}
 }

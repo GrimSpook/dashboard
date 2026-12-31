@@ -2,6 +2,7 @@ package data
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -22,14 +23,6 @@ type Workspace struct {
 	Branch string
 	Id     string
 	Status string
-}
-
-type Company struct {
-	Name      string `json:"name"`
-	Email     string `json:"email"`
-	Responded bool   `json:"responded"`
-	Url       string `json:"url"`
-	UpdatedAt string `json:"updated_at"`
 }
 
 type weztermCliJson struct {
@@ -53,54 +46,48 @@ type weztermCliJson struct {
 	Tty_name          string  `json:"tty_name"`
 }
 
-func GenerateSections() []Section {
-	openWorkspaceList, err := GetOpenWorkspaces()
-	configWorkspacesList, err := getConfigDirs()
-	personalWorkspaceList, err := fdSearch(filepath.Join("dev", "personal"))
-	schoolWorkspaceList, err := fdSearch(filepath.Join("dev", "school"))
-	// zoxideList := getZoxidPaths()
-	if err != nil {
-		log.Fatal(err)
-	}
+type WorkspaceSnapshot struct {
+	Sections []Section
+	Open     []Workspace
+}
 
-	newSections := []Section{
-		{
-			Title: "Open",
-			Icon:  "",
-			List:  openWorkspaceList,
-		},
-		{
-			Title: "Configs",
-			Icon:  "",
-			List:  configWorkspacesList,
-		},
-	}
-
-	if len(personalWorkspaceList) != 0 {
-
-		list := Section{
-			Title: "Personal",
-			Icon:  "",
-			List:  personalWorkspaceList,
+func DiscoverWorkspaces() (WorkspaceSnapshot, error) {
+	snapshot, err := discoverWorkspaces(getOpenWorkspaces, getConfigDirs, discoverProjectDirs)
+	branches := make(map[string]string)
+	for _, section := range snapshot.Sections {
+		for i, workspace := range section.List {
+			branch, ok := branches[workspace.Path]
+			if !ok {
+				branch = currentBranch(workspace.Path)
+				branches[workspace.Path] = branch
+			}
+			section.List[i].Branch = branch
 		}
-
-		newSections = append(newSections, list)
-
 	}
+	return snapshot, err
+}
 
-	if len(schoolWorkspaceList) != 0 {
+func discoverWorkspaces(open, configs func() ([]Workspace, error), search func(string) ([]Workspace, error)) (WorkspaceSnapshot, error) {
+	var snapshot WorkspaceSnapshot
+	var errs []error
 
-		list := Section{
-			Title: "School",
-			Icon:  "",
-			List:  schoolWorkspaceList,
+	load := func(title, icon string, read func() ([]Workspace, error)) []Workspace {
+		list, err := read()
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", title, err))
 		}
-
-		newSections = append(newSections, list)
-
+		if len(list) > 0 {
+			snapshot.Sections = append(snapshot.Sections, Section{Title: title, Icon: icon, List: list})
+		}
+		return list
 	}
 
-	return newSections
+	snapshot.Open = load("Open", "", open)
+	load("Configs", "", configs)
+	load("Personal", "", func() ([]Workspace, error) { return search(filepath.Join("dev", "personal")) })
+	load("School", "", func() ([]Workspace, error) { return search(filepath.Join("dev", "school")) })
+
+	return snapshot, errors.Join(errs...)
 }
 
 func getConfigDirs() ([]Workspace, error) {
@@ -134,7 +121,7 @@ func MergeSectionWorkspaces(sections []Section) []Workspace {
 	return workspaces
 }
 
-func GetOpenWorkspaces() ([]Workspace, error) {
+func getOpenWorkspaces() ([]Workspace, error) {
 	args := []string{"cli", "list", "--format", "json"}
 
 	out, err := exec.Command("wezterm", args...).Output()
@@ -145,7 +132,7 @@ func GetOpenWorkspaces() ([]Workspace, error) {
 	var temp []weztermCliJson
 
 	if err := json.Unmarshal(out, &temp); err != nil {
-		return nil, fmt.Errorf("failed to read config file: %w", err)
+		return nil, fmt.Errorf("failed to decode WezTerm workspace list: %w", err)
 	}
 
 	home, err := os.UserHomeDir()

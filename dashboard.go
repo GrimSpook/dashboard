@@ -3,7 +3,6 @@ package main
 import (
 	"dashboard/data"
 	"dashboard/switcher"
-	"dashboard/tracker"
 	"log"
 
 	tea "charm.land/bubbletea/v2"
@@ -11,29 +10,18 @@ import (
 
 type Model struct {
 	switcher switcher.Model
-	tracker  tracker.Model
-	state    data.DashboardState
-	width    int
-	height   int
 }
 
 func initModel() Model {
 
-	l := data.GenerateSections()
-	ol, err := data.GetOpenWorkspaces()
+	snapshot, err := data.DiscoverWorkspaces()
 	if err != nil {
-		log.Fatal(err)
+		log.Printf("workspace discovery: %v", err)
 	}
 
-	sw := switcher.New(l, ol, 70, 30)
+	sw := switcher.New(snapshot.Sections, snapshot.Open, 70, 30)
 
-	tr := tracker.New()
-
-	return Model{
-		state:    data.StateSwitcher,
-		switcher: sw,
-		tracker:  tr,
-	}
+	return Model{switcher: sw}
 }
 
 func (m Model) Init() tea.Cmd {
@@ -42,68 +30,19 @@ func (m Model) Init() tea.Cmd {
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.switcher.SetHeight(msg.Height)
-		m.switcher.SetWidth(msg.Width)
-		m.width = msg.Width
-		m.height = msg.Height
-
-	case data.UpdateStateMsg:
-		m.state = msg.State
-
-	case tea.KeyPressMsg:
-		switch msg.String() {
-		case "ctrl+s":
-			if m.state == data.StateSwitcher {
-				return m, data.SetState(data.StateTracker, m.width, m.height)
-			} else {
-				return m, data.SetState(data.StateSwitcher, m.width, m.height)
-			}
-		}
+	if size, ok := msg.(tea.WindowSizeMsg); ok {
+		m.switcher.SetHeight(size.Height)
+		m.switcher.SetWidth(size.Width)
 	}
 
 	var cmd tea.Cmd
-	switch m.state {
-	case data.StateSwitcher:
-		var cmd tea.Cmd
-		m.switcher, cmd = m.switcher.Update(msg)
-		return m, cmd
-	case data.StateTracker:
-		var cmd tea.Cmd
-		m.tracker, cmd = m.tracker.Update(msg)
-		return m, cmd
-	}
+	m.switcher, cmd = m.switcher.Update(msg)
 	return m, cmd
 }
 
 func (m Model) View() tea.View {
 
-	switch m.state {
-	case data.StateHome:
-
-		v := tea.NewView("Home")
-		v.AltScreen = true
-		return v
-
-	case data.StateSwitcher:
-
-		v := tea.NewView(m.switcher.View())
-		v.AltScreen = true
-		return v
-
-	case data.StateTracker:
-
-		v := tea.NewView(m.tracker.View())
-		v.AltScreen = true
-		return v
-
-	default:
-		return tea.NewView("dashboard")
-	}
-}
-
-func (m Model) titleView() string {
-
-	return ""
+	v := tea.NewView(m.switcher.View())
+	v.AltScreen = true
+	return v
 }

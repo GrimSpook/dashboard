@@ -38,13 +38,11 @@ Below are some essential commands you might find useful for building, testing, a
 ├── .crush           # Configuration directory for Crush tooling
 ├── .git             # Git repository configuration
 ├── dashboard.go     # Main application file
-├── data             # Data storage (e.g., JSON files)
+├── data             # Workspace discovery
 ├── go.mod           # Go module manifest and lock file
 ├── go.sum           # Go dependencies checksum
 ├── main.go          # Entry point of the application
-├── switcher         # Directory containing potential feature toggles or utility scripts
-├── tracker          # Potential tracking-related code (e.g., monitoring, logging)
-└── tracker-data.json  # Configuration file for the tracker
+└── switcher         # Workspace switcher
 ```
 
 ### Key Files
@@ -64,7 +62,6 @@ The project follows common Go coding patterns:
 
 - **Structure
   - The main application logic is in `dashboard.go`.
-  - Additional components like utilities scripts are in separate directories (e.g., `switcher` and `tracker`).
 
 - **Control/Data Flow**
   - Control flow includes handling incoming HTTP requests, processing data, and outputting responses.
@@ -96,9 +93,6 @@ Ensure to cover all major functionalities with proper unit tests.
 
 - **Error Handling**:
   - Always check errors returned by functions, as they are essential for maintaining robustness.
-
-- **Configuration Management**:
-  - Configuration files like `go.mod` and `tracker-data.json` should be updated carefully to avoid breaking the application.
 
 ---
 

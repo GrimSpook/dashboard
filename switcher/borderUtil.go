@@ -144,12 +144,12 @@ func WithSideChars(char BorderSideChars) BorderOption {
 func Border(opts ...BorderOption) *BorderRenderer {
 
 	style := &BorderStyle{
-		CornerColor:          lipgloss.Color("245"),
+		CornerColor:          lipgloss.Color("240"),
 		SideColor:            lipgloss.Color("240"),
 		TitleColor:           lipgloss.Color("255"),
 		TitleBackgroundColor: lipgloss.Color("240"),
 		SideChar:             BorderSideThin,
-		CornorChar:           BorderCornorThick,
+		CornorChar:           BorderCornorRound,
 		TitleSide:            "Center",
 		TitleBold:            true,
 		Width:                80,

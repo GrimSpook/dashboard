@@ -22,54 +22,47 @@ func generateUUID() string {
 		b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
 
-func fdSearch(dir string) ([]Workspace, error) {
+func discoverProjectDirs(dir string) ([]Workspace, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return nil, err
 	}
 
 	baseDir := filepath.Join(home, dir)
-
-	var dirs []string
-
-	out, err := exec.Command("fd", "-Hs", "^.git$", "-td", "--prune", "--format", "{//}", baseDir).Output()
+	entries, err := os.ReadDir(baseDir)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
 
-	dirs = strings.Split(string(out), "\n")
-	if len(dirs) > 0 {
-		dirs = dirs[:len(dirs)-1]
-	}
-
-	var wsl []Workspace
-
-	for _, workspaceDirs := range dirs {
-		if workspaceDirs == "" {
+	var workspaces []Workspace
+	for _, entry := range entries {
+		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
 			continue
 		}
-
-		// bn, err := branch(workspaceDirs)
-		// if err != nil {
-		// 	fmt.Println(workspaceDirs)
-		// }
-		//
-		// st, err := status(workspaceDirs)
-		// if err != nil {
-		// 	fmt.Println(workspaceDirs)
-		// }
-
-		wsName := strings.ReplaceAll(filepath.Base(workspaceDirs), "-", " ")
-		wsl = append(wsl, Workspace{
-			Title: wsName,
-			Path:  workspaceDirs,
-			// Branch: bn,
-			// Status: st,
-			Id: generateUUID(),
+		workspaces = append(workspaces, Workspace{
+			Title: strings.ReplaceAll(entry.Name(), "-", " "),
+			Path:  filepath.Join(baseDir, entry.Name()),
+			Id:    generateUUID(),
 		})
 	}
+	return workspaces, nil
+}
 
-	return wsl, nil
+func currentBranch(path string) string {
+	if path == "" {
+		return ""
+	}
+	if _, err := os.Stat(filepath.Join(path, ".git")); err != nil {
+		return ""
+	}
+	out, err := exec.Command("git", "-C", path, "symbolic-ref", "--quiet", "--short", "HEAD").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
 }
 
 func base(slice []string) []string {
