@@ -11,6 +11,21 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
+func TestHighlightTitle(t *testing.T) {
+	title := "資料 Hub"
+	m := New([]data.Section{{List: []data.Workspace{{Title: title}}}}, nil, 32, 10)
+	m.workspaces.Filter("料h")
+	style := lipgloss.NewStyle().Bold(true).Foreground(m.styles.selectedColor)
+	want := "資" + style.Render("料") + " " + style.Render("H") + "ub"
+	if got := m.highlightTitle(title); got != want {
+		t.Fatalf("highlighted title = %q, want %q", got, want)
+	}
+	m.workspaces.Filter("")
+	if got := m.highlightTitle(title); got != title {
+		t.Fatalf("after clearing search, title = %q, want %q", got, title)
+	}
+}
+
 func TestItemViewRightPadding(t *testing.T) {
 	m := New(nil, nil, 32, 10)
 	for _, width := range []int{30, 24} {

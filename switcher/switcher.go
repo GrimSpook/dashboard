@@ -4,6 +4,7 @@ import (
 	"dashboard/data"
 	"encoding/base64"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -322,6 +323,24 @@ func (m Model) sectionHeader(title string) string {
 	return text + ""
 }
 
+func (m Model) highlightTitle(title string) string {
+	matches := m.workspaces.matches[title]
+	if len(matches) == 0 {
+		return title
+	}
+
+	style := lipgloss.NewStyle().Bold(true).Foreground(m.styles.selectedColor)
+	var highlighted strings.Builder
+	for offset, char := range title {
+		if slices.Contains(matches, offset) {
+			highlighted.WriteString(style.Render(string(char)))
+		} else {
+			highlighted.WriteRune(char)
+		}
+	}
+	return highlighted.String()
+}
+
 func (m Model) itemView(workspace data.Workspace, selected bool, branchWidth int) string {
 
 	cursor := mutedStyle.Render("┃ ")
@@ -331,7 +350,7 @@ func (m Model) itemView(workspace data.Workspace, selected bool, branchWidth int
 
 	width := m.viewport.Width()
 	style := m.styles.listItem.Width(width).PaddingRight(1)
-	left := cursor + workspace.Title
+	left := cursor + m.highlightTitle(workspace.Title)
 	var details []string
 	if workspace.Added > 0 {
 		details = append(details, lipgloss.NewStyle().Foreground(lipgloss.Color("#8AA58A")).Render(fmt.Sprintf("+%d", workspace.Added)))
@@ -355,5 +374,11 @@ func (m Model) itemView(workspace data.Workspace, selected bool, branchWidth int
 		left += strings.Repeat(" ", gap) + right
 	}
 
+	if selected {
+		style = style.Background(lipgloss.Color("#30343A"))
+		background := lipgloss.NewStyle().Background(lipgloss.Color("#30343A")).Render(" ")
+		prefix, _, _ := strings.Cut(background, " ")
+		left = strings.ReplaceAll(left, "\x1b[m", "\x1b[m"+prefix)
+	}
 	return style.Render(left) + "\n"
 }

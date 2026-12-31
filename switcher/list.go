@@ -11,13 +11,15 @@ type workspaceList struct {
 	visible  []data.Section
 	items    []data.Workspace
 	cursor   int
+	matches  map[string][]int
 }
 
 func (l *workspaceList) Filter(query string) {
 	var visible []data.Section
 	var items []data.Workspace
+	l.matches = make(map[string][]int)
 	for _, section := range l.sections {
-		section.List = filterWorkspaces(query, section.List)
+		section.List = filterWorkspaces(query, section.List, l.matches)
 		if len(section.List) > 0 {
 			visible = append(visible, section)
 			items = append(items, section.List...)
@@ -68,7 +70,7 @@ func (m *Model) scrollToSelected() {
 	}
 }
 
-func filterWorkspaces(query string, workspaces []data.Workspace) []data.Workspace {
+func filterWorkspaces(query string, workspaces []data.Workspace, indexes map[string][]int) []data.Workspace {
 	if query == "" {
 		return workspaces
 	}
@@ -81,7 +83,9 @@ func filterWorkspaces(query string, workspaces []data.Workspace) []data.Workspac
 	matches := fuzzy.Find(query, titles)
 	filtered := make([]data.Workspace, 0, len(matches))
 	for _, match := range matches {
-		filtered = append(filtered, workspaces[match.Index])
+		workspace := workspaces[match.Index]
+		indexes[workspace.Title] = match.MatchedIndexes
+		filtered = append(filtered, workspace)
 	}
 	return filtered
 }
